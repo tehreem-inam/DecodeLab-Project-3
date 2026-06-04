@@ -227,3 +227,4 @@ def protected_route(
         "Protected data accessed",
         "user": user
     }
+    
