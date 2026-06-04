@@ -1,6 +1,6 @@
 from fastapi import FastAPI, Depends, HTTPException
 from sqlalchemy.orm import Session
-
+from auth import (hash_password , verify_password , create_access_token)    
 from database import (
     SessionLocal,
     engine,
@@ -12,7 +12,13 @@ from schemas import (
     UserUpdate,
     UserResponse
 )
+from fastapi.security import HTTPBearer
+from jose import jwt, JWTError
 
+security = HTTPBearer()
+
+SECRET_KEY = "supersecretkey123"
+ALGORITHM = "HS256"
 import crud
 
 Base.metadata.create_all(bind=engine)
@@ -118,4 +124,106 @@ def delete_user(
 
     return {
         "message": "User deleted successfully"
+    }
+    
+@app.post("/register")
+def register(
+    user: UserRegister,
+    db: Session = Depends(get_db)
+):
+
+    existing = (
+        db.query(User)
+        .filter(User.email == user.email)
+        .first()
+    )
+
+    if existing:
+        raise HTTPException(
+            status_code=400,
+            detail="Email already exists"
+        )
+
+    new_user = User(
+        name=user.name,
+        email=user.email,
+        password=hash_password(
+            user.password
+        )
+    )
+
+    db.add(new_user)
+    db.commit()
+
+    return {
+        "message": "User registered"
+    }
+    
+@app.post("/login")
+def login(
+    user: UserLogin,
+    db: Session = Depends(get_db)
+):
+
+    db_user = (
+        db.query(User)
+        .filter(User.email == user.email)
+        .first()
+    )
+
+    if not db_user:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid credentials"
+        )
+
+    if not verify_password(
+        user.password,
+        db_user.password
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid credentials"
+        )
+
+    token = create_access_token(
+        {
+            "sub": db_user.email,
+            "user_id": db_user.id
+        }
+    )
+
+    return {
+        "access_token": token,
+        "token_type": "bearer"
+    }
+    
+def verify_token(
+    credentials=Depends(security)
+):
+
+    token = credentials.credentials
+
+    try:
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
+
+        return payload
+
+    except JWTError:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid token"
+        )
+@app.get("/protected")
+def protected_route(
+    user=Depends(verify_token)
+):
+    return {
+        "message":
+        "Protected data accessed",
+        "user": user
     }

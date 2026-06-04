@@ -18,3 +18,20 @@ class UserResponse(BaseModel):
 
     class Config:
         from_attributes = True
+        
+
+
+class UserRegister(BaseModel):
+    name: str
+    email: EmailStr
+    password: str
+
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str
